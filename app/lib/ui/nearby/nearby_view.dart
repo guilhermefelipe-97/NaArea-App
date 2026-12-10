@@ -14,7 +14,7 @@ import '../feed/widgets/place_photo.dart';
 import '../feed/widgets/price_chip.dart';
 import '../feed/widgets/trust_sources.dart' show RecurrenceLine;
 import '../open/open_status_line.dart';
-import '../sponsored/sponsored_view.dart';
+import '../owner/highlight_tag.dart';
 import 'nearby_view_model.dart';
 import 'nearby_map.dart';
 import 'nearby_skeleton.dart';
@@ -35,6 +35,7 @@ String nearbySemanticsLabel(
   String? openStatus,
 }) => [
   item.place.name,
+  if (item.highlighted) 'Destaque pago',
   spokenDistance(item.distanceMeters),
   ..._placeDetails(item.place),
   ?openStatus,
@@ -396,7 +397,6 @@ class _NearbyViewState extends State<NearbyView> {
     if (items.isEmpty && vm.openOnly && vm.items.isNotEmpty) {
       return _Message(
         key: const Key('nearby-open-empty'),
-        leading: const SponsoredSection(),
         icon: Icons.storefront,
         title: NearbyView.openEmptyMessage(vm.radius),
         actionLabel: NearbyView.showAllLabel,
@@ -406,7 +406,6 @@ class _NearbyViewState extends State<NearbyView> {
     if (items.isEmpty && vm.partial) {
       return _Message(
         key: const Key('nearby-partial-empty'),
-        leading: const SponsoredSection(),
         icon: Icons.cloud_off,
         title: NearbyView.partialMessage,
         actionLabel: NearbyView.retryLabel,
@@ -417,14 +416,12 @@ class _NearbyViewState extends State<NearbyView> {
       if (vm.outOfArea) {
         return const _Message(
           icon: Icons.travel_explore,
-          leading: SponsoredSection(),
           title: NearbyView.outOfAreaMessage,
         );
       }
       final wider = vm.radius.wider;
       return _Message(
         key: const Key('nearby-empty'),
-        leading: const SponsoredSection(),
         icon: Icons.search_off,
         title: NearbyView.emptyMessage(vm.radius),
         actionLabel: wider == null ? null : NearbyView.widenLabel(wider),
@@ -443,7 +440,6 @@ class _NearbyViewState extends State<NearbyView> {
       );
     }
     final header = <Widget>[
-      SponsoredSection(position: vm.position),
       if (vm.partial) PartialNotice(onRetry: vm.retry),
       Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 16),
@@ -457,7 +453,12 @@ class _NearbyViewState extends State<NearbyView> {
               'Lugares por perto',
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            Text('Por distância', style: Theme.of(context).textTheme.bodySmall),
+            Text(
+              items.any((i) => i.highlighted)
+                  ? 'Destaques primeiro, depois por distância'
+                  : 'Por distância',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ],
         ),
       ),
@@ -754,6 +755,12 @@ class NearbyTile extends StatelessWidget {
                               child: PlacePhoto(place: place),
                             ),
                           ),
+                          if (item.highlighted)
+                            const Positioned(
+                              top: 10,
+                              right: 10,
+                              child: HighlightTag(onDark: true),
+                            ),
                           Positioned(
                             top: 10,
                             left: 10,
@@ -881,7 +888,6 @@ class _Message extends StatelessWidget {
     this.onAction,
     this.secondaryLabel,
     this.onSecondary,
-    this.leading,
   });
 
   final IconData icon;
@@ -891,7 +897,6 @@ class _Message extends StatelessWidget {
   final VoidCallback? onAction;
   final String? secondaryLabel;
   final VoidCallback? onSecondary;
-  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -909,7 +914,6 @@ class _Message extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              ?leading,
               CircleAvatar(
                 radius: 44,
                 backgroundColor: scheme.surfaceContainerLow,

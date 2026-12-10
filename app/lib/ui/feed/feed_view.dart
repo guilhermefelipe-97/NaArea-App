@@ -8,10 +8,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../domain/feed.dart';
+import '../../domain/highlight.dart';
 import '../../routing/routes.dart';
 import '../core/app_shell.dart';
 import 'feed_view_model.dart';
 import 'widgets/feed_card.dart';
+import 'widgets/highlight_feed_card.dart';
 
 class FeedView extends StatefulWidget {
   const FeedView({super.key, required this.viewModel});
@@ -199,12 +201,17 @@ class _FeedViewState extends State<FeedView> {
             });
           }
           final offset = vm.errorMessage != null ? 1 : 0;
+          final entries = interleaveHighlights(
+            items,
+            vm.highlights,
+            vm.highlightPositions,
+          );
           return RefreshIndicator(
             onRefresh: vm.retry,
             child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-              itemCount: items.length + offset + 2,
+              itemCount: entries.length + offset + 2,
               itemBuilder: (context, index) {
                 if (index == 0) {
                   return Column(
@@ -247,7 +254,7 @@ class _FeedViewState extends State<FeedView> {
                   );
                 }
                 final i = index - 1;
-                if (i == items.length + offset) {
+                if (i == entries.length + offset) {
                   return Card(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
@@ -289,7 +296,18 @@ class _FeedViewState extends State<FeedView> {
                     ],
                   );
                 }
-                final item = items[i - offset];
+                final entry = entries[i - offset];
+                if (entry is FeedHighlight) {
+                  return HighlightFeedCard(
+                    key: ValueKey('feed-highlight-${entry.place.id}'),
+                    place: entry.place,
+                    onTap: () => context.push(
+                      Routes.placeDetail(entry.place.id),
+                      extra: entry.place,
+                    ),
+                  );
+                }
+                final item = entry as FeedItem;
                 return FeedCard(
                   item: item,
                   confirmedTags: vm.confirmedTags[item.placeId] ?? const {},

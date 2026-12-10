@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:naarea/domain/highlight.dart';
 import 'package:naarea/ui/core/follow_events.dart';
 import 'package:naarea/ui/feed/feed_view_model.dart';
 
@@ -362,11 +364,19 @@ void main() {
         createdAt: DateTime.utc(2026, 9, 3),
       );
       reviews.stored.addAll([
-        review(authorId: 'a', placeId: 'x', createdAt: DateTime.utc(2026, 9, 5)),
+        review(
+          authorId: 'a',
+          placeId: 'x',
+          createdAt: DateTime.utc(2026, 9, 5),
+        ),
         mine,
       ]);
       await vm.load();
-      expect(vm.items.single.reviews, hasLength(1), reason: 'card segue dos amigos');
+      expect(
+        vm.items.single.reviews,
+        hasLength(1),
+        reason: 'card segue dos amigos',
+      );
       expect(vm.coverPhoto(vm.items.single)?.id, mine.id);
       expect(reviews.candidateFetches.single.authors, ['me']);
       expect(reviews.candidateFetches.single.places, ['x']);
@@ -413,6 +423,73 @@ void main() {
       ]);
       await vm.load();
       expect(vm.coverPhoto(vm.items.single), isNull);
+    });
+  });
+
+  group('Destaque pago no feed', () {
+    late FakeHighlightRepository highlights;
+    FeedViewModel withHighlights() => FeedViewModel(
+      authRepository: FakeAuthRepository(uid: 'me'),
+      userRepository: users,
+      reviewRepository: reviews,
+      placeRepository: places,
+      clock: () => DateTime.utc(2026, 9, 28, 15),
+      followEvents: FollowEvents(),
+      visitRepository: FakeVisitRepository(),
+      sponsorshipRepository: highlights,
+      random: Random(7),
+    );
+
+    setUp(() {
+      highlights = FakeHighlightRepository(
+        clock: () => DateTime.utc(2026, 9, 28, 15),
+      );
+      users.followingByUser['me'] = {'a'};
+      reviews.stored.addAll([
+        review(
+          authorId: 'a',
+          placeId: 'x',
+          createdAt: DateTime.utc(2026, 9, 1),
+        ),
+        review(
+          authorId: 'a',
+          placeId: 'y',
+          createdAt: DateTime.utc(2026, 9, 2),
+        ),
+      ]);
+    });
+
+    test(
+      'destaques ativos entram em posições sorteadas, sem passar do limite',
+      () async {
+        for (final id in ['x', 'h1', 'h2', 'h3', 'h4']) {
+          if (id != 'x') places.places.add(place(id: id, name: 'Local $id'));
+          highlights.activeNow(id);
+        }
+        final vm = withHighlights();
+        await vm.load();
+        expect(vm.items, hasLength(2));
+        expect(vm.highlights, hasLength(Highlight.maxInFeed));
+        expect(vm.highlightPositions, hasLength(Highlight.maxInFeed));
+        expect(vm.highlightPositions.every((p) => p >= 0 && p <= 2), isTrue);
+        expect(vm.highlightPositions.toSet(), hasLength(Highlight.maxInFeed));
+      },
+    );
+
+    test('sem destaque ativo ou com falha: feed normal', () async {
+      var vm = withHighlights();
+      await vm.load();
+      expect(vm.highlights, isEmpty);
+      expect(vm.items, hasLength(2));
+
+      highlights
+        ..activeNow('x')
+        ..error = StateError('rede');
+      vm = withHighlights();
+      await vm.load();
+      expect(vm.errorMessage, isNull);
+      expect(vm.highlights, isEmpty);
+      expect(vm.items, hasLength(2));
     });
   });
 }

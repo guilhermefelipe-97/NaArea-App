@@ -19,7 +19,6 @@ import 'data/firebase/firestore_reputation_repository.dart';
 import 'data/firebase/firestore_sponsorship_repository.dart';
 import 'data/firebase/firestore_place_history_repository.dart';
 import 'data/repositories/place_history_repository.dart';
-import 'data/sponsorship_floor_reader.dart';
 import 'ui/share/share_service.dart';
 import 'data/taste_match_service.dart';
 import 'data/repositories/admin_ownership_repository.dart';
@@ -126,15 +125,14 @@ Future<void> main() async {
         Provider<PlaceHistoryRepository>(
           create: (_) => FirestorePlaceHistoryRepository(db),
         ),
-        Provider<SponsorshipFloorReader>(
-          create: (context) => SponsorshipFloorReader(context.read()),
+        Provider<FirestoreSponsorshipRepository>(
+          create: (_) => FirestoreSponsorshipRepository(db),
         ),
         Provider<SponsorshipRepository>(
-          create: (context) => FirestoreSponsorshipRepository(
-            db,
-            floor: context.read(),
-            emulator: useEmulator,
-          ),
+          create: (context) => context.read<FirestoreSponsorshipRepository>(),
+        ),
+        Provider<HighlightCheckoutRepository>(
+          create: (context) => context.read<FirestoreSponsorshipRepository>(),
         ),
         Provider<AppClock>.value(value: const AppClock()),
         Provider<ShareService>.value(value: const SystemShareService()),

@@ -7,6 +7,7 @@ import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/open_report_repository.dart';
 import '../../data/repositories/place_repository.dart';
 import '../../data/repositories/review_repository.dart';
+import '../../data/repositories/sponsorship_repository.dart';
 import '../../data/repositories/user_repository.dart';
 import '../../data/repositories/visit_repository.dart';
 import '../../data/services/location_service.dart';
@@ -85,10 +86,14 @@ class NearbyItem {
     this.friends = const [],
     this.recurrence,
     this.price,
+    this.highlighted = false,
   });
 
   final Place place;
   final double distanceMeters;
+
+  /// Local com Destaque pago ativo: vai para o topo da lista, com selo.
+  final bool highlighted;
 
   /// Nomes de quem o usuário segue que foi ao local — avaliou ou registrou
   /// visita (F15) —, mais recente primeiro, sem repetição.
@@ -161,8 +166,10 @@ class NearbyViewModel extends SafeChangeNotifier {
     SavedPlacesStore? savedStore,
     required VisitRepository visitRepository,
     OpenReportRepository? openReportRepository,
+    SponsorshipRepository? sponsorshipRepository,
     DateTime Function()? clock,
   }) : _location = locationService,
+       _sponsors = sponsorshipRepository,
        _openReports = openReportRepository,
        _clock = clock ?? DateTime.now,
        _places = placeRepository,
@@ -182,6 +189,7 @@ class NearbyViewModel extends SafeChangeNotifier {
   final ReviewRepository _reviews;
   final VisitRepository _visits;
   final OpenReportRepository? _openReports;
+  final SponsorshipRepository? _sponsors;
   final FollowStaleness? _follow;
   final SavedPlacesStore? _saved;
 
@@ -403,21 +411,40 @@ class NearbyViewModel extends SafeChangeNotifier {
       final results = await Future.wait([
         _nearby(position, radius),
         _loadFriends(),
+        _loadHighlights(),
       ]);
       if (gen != _generation) return;
       final result = results[0] as NearbyResult;
       final friends = results[1] as Map<String, FriendSignal>;
+      final highlighted = results[2] as Map<String, Place>;
       _partial = result.partial;
       _capped = result.capped;
-      _items = [
-        for (final n in result.places)
+      // Destaques no raio que a busca não trouxe (ex.: lista cortada em 50)
+      // também entram.
+      final places = [...result.places];
+      final found = {for (final n in places) n.place.id};
+      for (final p in highlighted.values) {
+        if (found.contains(p.id) || !p.hasCoordinates) continue;
+        final d = distanceMeters(position, (lat: p.lat!, lng: p.lng!));
+        if (d <= radius.meters) places.add((place: p, distanceMeters: d));
+      }
+      final all = [
+        for (final n in places)
           NearbyItem(
             place: n.place,
             distanceMeters: n.distanceMeters,
             friends: friends[n.place.id]?.names ?? const [],
             recurrence: friends[n.place.id]?.recurrence,
             price: friends[n.place.id]?.price,
+            highlighted: highlighted.containsKey(n.place.id),
           ),
+      ];
+      // Destaques primeiro (do mais perto ao mais longe), depois o resto
+      // por distância.
+      _items = [
+        ...all.where((i) => i.highlighted).toList()
+          ..sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters)),
+        ...all.where((i) => !i.highlighted),
       ];
       _phase = NearbyPhase.ready;
       // A lista aparece já; o status de aberto chega depois.
@@ -501,6 +528,24 @@ class NearbyViewModel extends SafeChangeNotifier {
       partial: candidates.partial,
       capped: candidates.capped,
     );
+  }
+
+  /// Locais com Destaque ativo (id → local). Falha não derruba a lista: fica
+  /// sem destaques.
+  Future<Map<String, Place>> _loadHighlights() async {
+    final repo = _sponsors;
+    if (repo == null || _auth.currentUserId == null) return const {};
+    try {
+      final now = _clock();
+      final ids = {
+        for (final s in await repo.current(now))
+          if (s.active(now)) s.placeId,
+      };
+      if (ids.isEmpty) return const {};
+      return await _places.getPlaces(ids);
+    } on Object {
+      return const {};
+    }
   }
 
   /// Sinal "foi aqui": avaliações e visitas (F15) de quem o usuário segue

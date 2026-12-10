@@ -11,8 +11,6 @@ import 'package:naarea/data/firebase/firestore_queue_repository.dart';
 import 'package:naarea/data/firebase/firestore_reputation_repository.dart';
 import 'package:naarea/data/firebase/firestore_privacy_repository.dart';
 import 'package:naarea/data/firebase/firestore_sponsorship_repository.dart';
-import 'package:naarea/data/firebase/firestore_place_history_repository.dart';
-import 'package:naarea/data/sponsorship_floor_reader.dart';
 import 'package:naarea/data/repositories/queue_repository.dart';
 import 'package:naarea/domain/models/review.dart';
 import 'package:naarea/domain/models/scores.dart';
@@ -378,53 +376,32 @@ void main() {
       );
     },
   );
-  test(
-    'Destaque exige emulador, flag, vigência e titular mesmo com documentos existentes',
-    () async {
-      final db = FakeFirebaseFirestore();
-      final floor = SponsorshipFloorReader(FirestorePlaceHistoryRepository(db));
-      final repo = FirestoreSponsorshipRepository(
-        db,
-        floor: floor,
-        emulator: true,
-      );
-      expect(await repo.current(now), isEmpty);
-      for (var i = 0; i < 5; i++) {
-        await db.doc('reviews/floor$i').set({
-          'authorId': 'a$i',
-          'authorName': 'A$i',
-          'placeId': 'p',
-          'placeName': 'P',
-          'food': 4,
-          'ambience': 4,
-          'service': null,
-          'companion': null,
-          'createdAt': Timestamp.fromDate(now.subtract(Duration(days: i))),
-        });
-      }
-      await db.doc('config/features').set({
-        'sponsorshipEnabled': true,
-        'sponsoredSlotIds': ['bad', 'ok', 'expired', 'unowned'],
-      });
-      await db.doc('sponsoredSlots/bad').set({
-        'placeId': 4,
-        'startsAt': 'inválido',
-      });
-      await db.doc('placeOwners/p').set({'uid': 'owner'});
-      for (final id in ['ok', 'expired', 'unowned']) {
-        await db.doc('sponsoredSlots/$id').set({
-          'placeId': id == 'unowned' ? 'q' : 'p',
-          'startsAt': Timestamp.fromDate(now.subtract(const Duration(days: 1))),
-          'endsAt': Timestamp.fromDate(
-            id == 'expired' ? now : now.add(const Duration(days: 1)),
-          ),
-        });
-      }
-      expect((await repo.current(now)).single.id, 'ok');
-      expect(
-        await FirestoreSponsorshipRepository(db, floor: floor).current(now),
-        isEmpty,
-      );
-    },
-  );
+  test('Destaque pago: ativa por 30 dias e só os ativos aparecem', () async {
+    final db = FakeFirebaseFirestore();
+    final repo = FirestoreSponsorshipRepository(db);
+    expect(await repo.current(now), isEmpty);
+    expect(await repo.highlightOf('p'), isNull);
+
+    await repo.activate('p', ownerId: 'owner');
+    final saved = (await db.doc('placeHighlights/p').get()).data()!;
+    expect(saved['placeId'], 'p');
+    expect(saved['ownerId'], 'owner');
+    expect(saved['amountCents'], 9990);
+    expect(saved['paidAt'], isA<Timestamp>());
+
+    final paidAt = (saved['paidAt'] as Timestamp).toDate();
+    final slot = (await repo.highlightOf('p'))!;
+    expect(slot.endsAt.difference(slot.startsAt), const Duration(days: 30));
+    final during = paidAt.add(const Duration(days: 29));
+    expect((await repo.current(during)).single.placeId, 'p');
+    final after = paidAt.add(const Duration(days: 30, minutes: 1));
+    expect(await repo.current(after), isEmpty);
+    expect((await repo.highlightOf('p'))!.active(after), isFalse);
+
+    await db.doc('placeHighlights/torto').set({
+      'placeId': 'outro',
+      'paidAt': Timestamp.fromDate(during),
+    });
+    expect((await repo.current(during)).map((s) => s.placeId), ['p']);
+  });
 }

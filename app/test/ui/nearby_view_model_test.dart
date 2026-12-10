@@ -63,6 +63,7 @@ class _Env {
   final saved = FakeSavedRepository();
   final follow = FollowEvents();
   SavedPlacesStore? store;
+  final highlights = FakeHighlightRepository();
 
   NearbyViewModel vm() => NearbyViewModel(
     locationService: location,
@@ -73,6 +74,7 @@ class _Env {
     followEvents: follow,
     savedStore: store,
     visitRepository: visits,
+    sponsorshipRepository: highlights,
   );
 }
 
@@ -568,6 +570,56 @@ void main() {
       expect(vm.suggestion!.item.place.id, 'p290');
       // Sem pedir a posição de novo.
       expect(env.location.locateCalls, 1);
+    });
+  });
+
+  group('Destaque pago', () {
+    test(
+      'destaque no raio vem primeiro, com a marca; o resto por distância',
+      () async {
+        final env = _Env(granted: true);
+        env.highlights
+          ..activeNow('p250')
+          ..activeNow('p160');
+        final vm = env.vm();
+        await vm.start();
+        expect(_ids(vm), ['p160', 'p250', 'p80', 'p120', 'p200', 'p290']);
+        expect(
+          [
+            for (final i in vm.items)
+              if (i.highlighted) i.place.id,
+          ],
+          ['p160', 'p250'],
+        );
+      },
+    );
+
+    test('destaque fora do raio não aparece', () async {
+      final env = _Env(granted: true);
+      env.highlights.activeNow('p800');
+      final vm = env.vm();
+      await vm.start();
+      expect(_ids(vm), isNot(contains('p800')));
+      expect(vm.items.any((i) => i.highlighted), isFalse);
+    });
+
+    test('destaque no raio que a busca não trouxe entra mesmo assim', () async {
+      final env = _Env(granted: true);
+      env.places.hiddenFromNearby.add('p200');
+      env.highlights.activeNow('p200');
+      final vm = env.vm();
+      await vm.start();
+      expect(_ids(vm).first, 'p200');
+      expect(vm.items.first.highlighted, isTrue);
+    });
+
+    test('falha ao ler destaques não derruba a lista', () async {
+      final env = _Env(granted: true);
+      env.highlights.error = StateError('rede');
+      final vm = env.vm();
+      await vm.start();
+      expect(vm.phase, NearbyPhase.ready);
+      expect(_ids(vm).first, 'p80');
     });
   });
 }

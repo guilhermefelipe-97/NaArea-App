@@ -187,44 +187,6 @@ void main() {
     });
   });
 
-  group('F26 status do piso para o titular', () {
-    testWidgets('Divulgação mostra a regra e o status de cada local', (
-      tester,
-    ) async {
-      final history = _History(
-        reviews: [
-          for (var i = 0; i < 5; i++)
-            review(
-              placeId: 'p',
-              scores: Scores(food: 3, service: 3),
-              createdAt: now.subtract(Duration(days: i)),
-            ),
-        ],
-      );
-      final app = await pumpApp(
-        tester,
-        places: [place],
-        owners: owned(),
-        history: history,
-        clock: () => now,
-      );
-      app.router.go('/meus-estabelecimentos');
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Divulgação'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Divulgação'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Regra do Destaque'), findsOneWidget);
-      expect(
-        find.text(
-          'Bar da Praia: Destaque suspenso: média 3 em 5 avaliações nos '
-          'últimos 90 dias, abaixo do piso de 3,5.',
-        ),
-        findsOneWidget,
-      );
-    });
-  });
-
   group('F21 card compartilhável com deep link', () {
     testWidgets('ficha gera o card e envia imagem com texto e link', (
       tester,

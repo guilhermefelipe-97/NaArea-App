@@ -1,3 +1,5 @@
+import 'package:naarea/domain/highlight.dart';
+import 'package:naarea/data/repositories/sponsorship_repository.dart';
 import 'package:naarea/data/repositories/candidate_reviews_repository.dart';
 import 'package:naarea/data/repositories/dietary_repository.dart';
 import 'package:naarea/data/repositories/owner_repository.dart';
@@ -156,6 +158,9 @@ class FakePlaceRepository implements PlaceRepository {
 
   final List<Place> places;
   bool fail = false;
+
+  /// Ids que o `nearby` não devolve (ex.: lista cortada), mas `getPlaces` sim.
+  final Set<String> hiddenFromNearby = {};
   final List<String> searchCalls = [];
   int suggestionCalls = 0;
   final List<Set<String>> getCalls = [];
@@ -265,7 +270,7 @@ class FakePlaceRepository implements PlaceRepository {
     final list =
         [
             for (final p in places)
-              if (p.hasCoordinates)
+              if (p.hasCoordinates && !hiddenFromNearby.contains(p.id))
                 (
                   place: p,
                   distanceMeters: distanceMeters(center, (
@@ -1112,5 +1117,55 @@ class FakeFoodTagRepository implements FoodTagRepository {
           ownerUid: owners.owners[id],
         ),
     };
+  }
+}
+
+/// Destaques em memória: contratação (pagamento simulado) e leitura dos
+/// ativos. [clock] define a hora do "servidor" no `activate`.
+class FakeHighlightRepository
+    implements SponsorshipRepository, HighlightCheckoutRepository {
+  FakeHighlightRepository({DateTime Function()? clock})
+    : clock = clock ?? DateTime.now;
+  DateTime Function() clock;
+  final Map<String, SponsoredSlot> slots = {};
+  final List<({String placeId, String ownerId})> activations = [];
+  Object? error;
+
+  void activeNow(String placeId, {DateTime? at}) {
+    final start = (at ?? clock()).subtract(const Duration(days: 1));
+    slots[placeId] = SponsoredSlot(
+      placeId,
+      placeId,
+      start,
+      start.add(Highlight.duration),
+    );
+  }
+
+  @override
+  Future<List<SponsoredSlot>> current(DateTime now) async {
+    if (error != null) throw error!;
+    return [
+      for (final s in slots.values)
+        if (s.active(now)) s,
+    ];
+  }
+
+  @override
+  Future<SponsoredSlot?> highlightOf(String placeId) async {
+    if (error != null) throw error!;
+    return slots[placeId];
+  }
+
+  @override
+  Future<void> activate(String placeId, {required String ownerId}) async {
+    if (error != null) throw error!;
+    activations.add((placeId: placeId, ownerId: ownerId));
+    final now = clock();
+    slots[placeId] = SponsoredSlot(
+      placeId,
+      placeId,
+      now,
+      now.add(Highlight.duration),
+    );
   }
 }

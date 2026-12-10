@@ -791,6 +791,22 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if false;
     }
+    // Destaque pago pelo titular (pagamento simulado por enquanto): vale 30
+    // dias a partir de paidAt. Renovar só depois de vencer.
+    match /placeHighlights/{placeId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['placeId', 'ownerId', 'paidAt', 'amountCents'])
+        && request.resource.data.keys().hasAll(['placeId', 'ownerId', 'paidAt', 'amountCents'])
+        && request.resource.data.placeId == placeId
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.paidAt == request.time
+        && request.resource.data.amountCents == 9990
+        && exists(/databases/$(database)/documents/places/$(placeId))
+        && get(/databases/$(database)/documents/placeOwners/$(placeId)).data.uid == request.auth.uid
+        && (resource == null || resource.data.paidAt + duration.value(30, 'd') <= request.time);
+      allow delete: if false;
+    }
     match /sponsoredSlots/{slotId} {
       allow read: if signedIn()
         && get(/databases/$(database)/documents/config/features).data.sponsorshipEnabled == true

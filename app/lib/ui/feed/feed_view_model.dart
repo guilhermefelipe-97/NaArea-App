@@ -1,4 +1,8 @@
+import 'dart:math';
+
 import '../../data/repositories/auth_repository.dart';
+import '../../data/repositories/sponsorship_repository.dart';
+import '../../domain/highlight.dart';
 import '../../data/repositories/candidate_reviews_repository.dart';
 import '../../data/repositories/place_repository.dart';
 import '../../data/repositories/review_repository.dart';
@@ -24,8 +28,11 @@ class FeedViewModel extends SafeChangeNotifier {
     required VisitRepository visitRepository,
     this.dietary,
     this.foodTagRepository,
+    this.sponsorshipRepository,
+    Random? random,
     DateTime Function()? clock,
-  }) : _auth = authRepository,
+  }) : _random = random ?? Random(),
+       _auth = authRepository,
        _users = userRepository,
        _reviews = reviewRepository,
        _places = placeRepository,
@@ -37,6 +44,10 @@ class FeedViewModel extends SafeChangeNotifier {
   }
   final DietaryStore? dietary;
   final FoodTagRepository? foodTagRepository;
+
+  /// Destaques pagos que entram em posições sorteadas do feed.
+  final SponsorshipRepository? sponsorshipRepository;
+  final Random _random;
   int _generation = 0;
   int _dietaryRevision = -1;
   Map<String, Map<String, int>> confirmedTags = {};
@@ -46,6 +57,8 @@ class FeedViewModel extends SafeChangeNotifier {
     _items = const [];
     confirmedTags = {};
     _ownPhotos = const {};
+    _highlights = const [];
+    _highlightPositions = const [];
     _loadedOnce = false;
     _loadedUid = null;
     _following = const {};
@@ -96,6 +109,16 @@ class FeedViewModel extends SafeChangeNotifier {
   /// é dos amigos, mas a capa usa a minha foto quando ela é mais nova (como
   /// a galeria dos Detalhes, que mostra as fotos minhas e dos amigos).
   Map<String, Review> _ownPhotos = const {};
+
+  List<FeedHighlight> _highlights = const [];
+
+  /// Destaques ativos (sorteados, no máximo [Highlight.maxInFeed]).
+  List<FeedHighlight> get highlights => _highlights;
+
+  List<int> _highlightPositions = const [];
+
+  /// Antes de qual card entra cada destaque (ver [pickHighlightPositions]).
+  List<int> get highlightPositions => _highlightPositions;
 
   /// Capa do card: a foto de avaliação mais recente (amigos ou minha).
   Review? coverPhoto(FeedItem item) {
@@ -155,6 +178,8 @@ class FeedViewModel extends SafeChangeNotifier {
       _items = const [];
       _followsNobody = false;
       _ownPhotos = const {};
+      _highlights = const [];
+      _highlightPositions = const [];
       _loadedOnce = false;
       _loadedUid = null;
     }
@@ -207,6 +232,9 @@ class FeedViewModel extends SafeChangeNotifier {
       final ownPhotos = await _loadOwnPhotos(uid, {
         for (final i in items) i.placeId,
       });
+      final highlights = items.isEmpty
+          ? const <FeedHighlight>[]
+          : await _loadHighlights();
       if (generation != _generation ||
           uid != _auth.currentUserId ||
           isDisposed) {
@@ -217,6 +245,12 @@ class FeedViewModel extends SafeChangeNotifier {
       _followsNobody = following.isEmpty;
       _ownPhotos = ownPhotos;
       _items = items;
+      _highlights = highlights;
+      _highlightPositions = pickHighlightPositions(
+        items.length,
+        highlights.length,
+        _random,
+      );
       _loadedOnce = true;
       _loadedUid = uid;
     } on Object {
@@ -261,6 +295,29 @@ class FeedViewModel extends SafeChangeNotifier {
     }
   }
 
+  /// Destaques ativos com o local carregado, embaralhados. Falha não derruba
+  /// o feed: fica sem destaques.
+  Future<List<FeedHighlight>> _loadHighlights() async {
+    final repo = sponsorshipRepository;
+    if (repo == null) return const [];
+    try {
+      final now = _clock();
+      final slots = (await repo.current(
+        now,
+      )).where((s) => s.active(now)).toList();
+      if (slots.isEmpty) return const [];
+      final places = await _places.getPlaces(slots.map((s) => s.placeId));
+      final out = [
+        for (final s in slots)
+          if (places[s.placeId] case final place?)
+            FeedHighlight(slot: s, place: place),
+      ]..shuffle(_random);
+      return out.take(Highlight.maxInFeed).toList();
+    } on Object {
+      return const [];
+    }
+  }
+
   Future<Map<String, Place>> _loadPlaces(Set<String> ids) async {
     if (ids.isEmpty) return const {};
     try {
@@ -287,4 +344,11 @@ class FeedViewModel extends SafeChangeNotifier {
     _follow.dispose();
     super.dispose();
   }
+}
+
+/// Destaque pago exibido no feed de amigos.
+class FeedHighlight {
+  const FeedHighlight({required this.slot, required this.place});
+  final SponsoredSlot slot;
+  final Place place;
 }

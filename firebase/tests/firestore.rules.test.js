@@ -2785,6 +2785,24 @@ describe('Onda 6 — respostas, privacidade, fila e Destaque', () => {
     await assertFails(getDoc(doc(alice(),'sponsoredSlots/expired')));
     await assertFails(getDoc(doc(alice(),'sponsoredSlots/future')));
   });
+  it('Destaque pago: só o titular ativa, com valor e hora certos; renova só depois de vencer', async () => {
+    await seedOwner();
+    const valid = (extra={}) => ({placeId:'camaroes',ownerId:'bob',paidAt:serverTimestamp(),amountCents:9990,...extra});
+    const mine = doc(bob(),'placeHighlights/camaroes');
+    await assertFails(setDoc(doc(alice(),'placeHighlights/camaroes'),valid({ownerId:'alice'})));
+    await assertFails(setDoc(mine,valid({amountCents:100})));
+    await assertFails(setDoc(mine,valid({paidAt:Timestamp.now()})));
+    await assertFails(setDoc(mine,valid({extra:true})));
+    await assertFails(setDoc(doc(bob(),'placeHighlights/outro'),valid({placeId:'outro'})));
+    await assertSucceeds(setDoc(mine,valid()));
+    await assertSucceeds(getDoc(doc(alice(),'placeHighlights/camaroes')));
+    await assertFails(getDoc(doc(anon(),'placeHighlights/camaroes')));
+    await assertFails(setDoc(mine,valid()));
+    await assertFails(deleteDoc(mine));
+    await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(),'placeHighlights/camaroes'),
+      valid({paidAt:Timestamp.fromMillis(Date.now()-31*24*3600*1000)})));
+    await assertSucceeds(setDoc(mine,valid()));
+  });
   it('SDK cliente reconcilia batch tardio por ID, valida auditoria/trava, impede retry duplicado e permite novo envio após cooldown', async () => {
     const db=alice();
     let writes=0;

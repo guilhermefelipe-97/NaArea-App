@@ -4,7 +4,7 @@ import '../ui/privacy/privacy_view.dart';
 import '../ui/settings/settings_view.dart';
 import '../ui/profile/profile_edit_view.dart';
 import '../ui/profile/account_security_view.dart';
-import '../ui/sponsored/sponsored_view.dart';
+import '../data/repositories/sponsorship_repository.dart';
 import '../ui/owner/owner_reviews_view.dart';
 import '../ui/owner/owner_timeline_view.dart';
 import '../ui/admin/admin_access_view.dart';
@@ -131,10 +131,6 @@ GoRouter buildRouter(AuthRepository auth) {
         builder: (context, state) => const PrivacyView(),
       ),
       GoRoute(
-        path: '/patrocinado',
-        builder: (context, state) => const SponsoredView(),
-      ),
-      GoRoute(
         path: Routes.ownerTimelinePattern,
         builder: (context, state) => OwnerTimelineView(
           placeId: state.pathParameters['placeId']!,
@@ -231,6 +227,8 @@ GoRouter buildRouter(AuthRepository auth) {
                     foodTagRepository: context.read<FoodTagRepository?>(),
                     followEvents: context.read<FollowEvents>(),
                     visitRepository: context.read<VisitRepository>(),
+                    sponsorshipRepository: context
+                        .read<SponsorshipRepository?>(),
                   ),
                   builder: (context, vm) => FeedView(viewModel: vm),
                 ),
@@ -253,6 +251,8 @@ GoRouter buildRouter(AuthRepository auth) {
                     savedStore: context.read<SavedPlacesStore?>(),
                     visitRepository: context.read<VisitRepository>(),
                     openReportRepository: context.read<OpenReportRepository?>(),
+                    sponsorshipRepository: context
+                        .read<SponsorshipRepository?>(),
                     clock: context.read<AppClock?>()?.now,
                   ),
                   builder: (context, vm) => NearbyView(viewModel: vm),
