@@ -240,6 +240,34 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('capa com a minha foto: crédito "Sua foto"', (tester) async {
+      final photos = FakeReviewPhotoRepository({'minha': _png});
+      final item = groupActivitiesIntoFeed(
+        [review(authorId: 'a', placeId: 'mangai')],
+        places: {'mangai': _mangai},
+      ).single;
+      await tester.pumpWidget(
+        _host(
+          FeedCard(
+            item: item,
+            now: _now,
+            currentUserId: 'me',
+            coverPhoto: review(
+              id: 'minha',
+              authorId: 'me',
+              placeId: 'mangai',
+              hasPhoto: true,
+            ),
+          ),
+          photos,
+        ),
+      );
+      await _decode(tester);
+      expect(photos.calls, ['minha']);
+      expect(find.byKey(const Key('review-photo-minha')), findsOneWidget);
+      expect(find.text('Sua foto'), findsOneWidget);
+    });
+
     testWidgets('ninguém com foto: não consulta fotos', (tester) async {
       final photos = FakeReviewPhotoRepository();
       final item = groupActivitiesIntoFeed(

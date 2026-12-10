@@ -351,4 +351,68 @@ void main() {
       expect(feed.isFollowing('a'), isFalse);
     });
   });
+
+  group('foto de capa do card', () {
+    test('sem foto dos amigos: usa a foto da minha avaliação', () async {
+      users.followingByUser['me'] = {'a'};
+      final mine = review(
+        authorId: 'me',
+        placeId: 'x',
+        hasPhoto: true,
+        createdAt: DateTime.utc(2026, 9, 3),
+      );
+      reviews.stored.addAll([
+        review(authorId: 'a', placeId: 'x', createdAt: DateTime.utc(2026, 9, 5)),
+        mine,
+      ]);
+      await vm.load();
+      expect(vm.items.single.reviews, hasLength(1), reason: 'card segue dos amigos');
+      expect(vm.coverPhoto(vm.items.single)?.id, mine.id);
+      expect(reviews.candidateFetches.single.authors, ['me']);
+      expect(reviews.candidateFetches.single.places, ['x']);
+    });
+
+    test('vale a foto mais recente entre a minha e a dos amigos', () async {
+      users.followingByUser['me'] = {'a'};
+      final friend = review(
+        authorId: 'a',
+        placeId: 'x',
+        hasPhoto: true,
+        createdAt: DateTime.utc(2026, 9, 2),
+      );
+      final mine = review(
+        authorId: 'me',
+        placeId: 'x',
+        hasPhoto: true,
+        createdAt: DateTime.utc(2026, 9, 4),
+      );
+      reviews.stored.addAll([friend, mine]);
+      await vm.load();
+      expect(vm.coverPhoto(vm.items.single)?.id, mine.id);
+
+      reviews.stored
+        ..clear()
+        ..addAll([
+          friend,
+          review(
+            authorId: 'me',
+            placeId: 'x',
+            hasPhoto: true,
+            createdAt: DateTime.utc(2026, 9, 1),
+          ),
+        ]);
+      await vm.load();
+      expect(vm.coverPhoto(vm.items.single)?.id, friend.id);
+    });
+
+    test('minha avaliação sem foto não muda a capa', () async {
+      users.followingByUser['me'] = {'a'};
+      reviews.stored.addAll([
+        review(authorId: 'a', placeId: 'x'),
+        review(authorId: 'me', placeId: 'x'),
+      ]);
+      await vm.load();
+      expect(vm.coverPhoto(vm.items.single), isNull);
+    });
+  });
 }

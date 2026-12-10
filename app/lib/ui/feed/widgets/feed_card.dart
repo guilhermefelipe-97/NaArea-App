@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../domain/feed.dart';
+import '../../../domain/models/review.dart';
 import '../../../domain/models/scores.dart';
 import '../../../domain/price_summary.dart';
 import '../../../routing/routes.dart';
@@ -47,8 +48,16 @@ class FeedCard extends StatelessWidget {
     this.isFollowing,
     this.onOpenPerson,
     this.confirmedTags = const {},
+    this.coverPhoto,
+    this.currentUserId,
   });
   final FeedItem item;
+
+  /// Avaliação com foto usada na capa; sem ela, a mais recente dos amigos.
+  final Review? coverPhoto;
+
+  /// Usuário logado: a capa dele ganha o crédito "Sua foto".
+  final String? currentUserId;
   final Map<String, int> confirmedTags;
   final DateTime now;
   final VoidCallback? onTap;
@@ -74,6 +83,7 @@ class FeedCard extends StatelessWidget {
     final price = item.priceAt(now);
     final overall = friendsOverallScore(item);
     final comment = item.latestComment;
+    final photo = coverPhoto ?? item.latestPhoto;
     final location = [place.address, place.neighborhood, place.city]
         .whereType<String>()
         .where((part) => part.trim().isNotEmpty)
@@ -153,7 +163,10 @@ class FeedCard extends StatelessWidget {
                           tag: 'place-photo-${place.id}',
                           child: PlacePhoto(
                             place: place,
-                            friendPhoto: item.latestPhoto,
+                            friendPhoto: photo,
+                            friendPhotoIsOwn:
+                                photo != null &&
+                                photo.authorId == currentUserId,
                             creditPadding: const EdgeInsets.fromLTRB(
                               8,
                               0,

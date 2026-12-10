@@ -297,6 +297,8 @@ class _FeedViewState extends State<FeedView> {
                   onTap: () => _openPlace(item),
                   isFollowing: vm.isFollowing,
                   onOpenPerson: _openPerson,
+                  coverPhoto: vm.coverPhoto(item),
+                  currentUserId: vm.currentUserId,
                 );
               },
             ),

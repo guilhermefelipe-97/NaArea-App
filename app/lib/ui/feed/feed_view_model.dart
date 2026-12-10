@@ -1,4 +1,5 @@
 import '../../data/repositories/auth_repository.dart';
+import '../../data/repositories/candidate_reviews_repository.dart';
 import '../../data/repositories/place_repository.dart';
 import '../../data/repositories/review_repository.dart';
 import '../../data/repositories/user_repository.dart';
@@ -8,6 +9,7 @@ import '../../domain/food_tags.dart';
 import '../../data/repositories/food_tag_repository.dart';
 import '../dietary/dietary_store.dart';
 import '../../domain/models/place.dart';
+import '../../domain/models/review.dart';
 import '../core/follow_events.dart';
 import '../core/load_visits.dart';
 import '../core/safe_change_notifier.dart';
@@ -43,6 +45,7 @@ class FeedViewModel extends SafeChangeNotifier {
     _generation++;
     _items = const [];
     confirmedTags = {};
+    _ownPhotos = const {};
     _loadedOnce = false;
     _loadedUid = null;
     _following = const {};
@@ -88,6 +91,20 @@ class FeedViewModel extends SafeChangeNotifier {
 
   List<FeedItem> _items = const [];
   List<FeedItem> get items => _items;
+
+  /// Foto mais recente das MINHAS avaliações em cada local do feed. O card
+  /// é dos amigos, mas a capa usa a minha foto quando ela é mais nova (como
+  /// a galeria dos Detalhes, que mostra as fotos minhas e dos amigos).
+  Map<String, Review> _ownPhotos = const {};
+
+  /// Capa do card: a foto de avaliação mais recente (amigos ou minha).
+  Review? coverPhoto(FeedItem item) {
+    final friend = item.latestPhoto;
+    final own = _ownPhotos[item.placeId];
+    if (friend == null) return own;
+    if (own == null) return friend;
+    return own.createdAt.isAfter(friend.createdAt) ? own : friend;
+  }
 
   bool _followsNobody = false;
 
@@ -137,6 +154,7 @@ class FeedViewModel extends SafeChangeNotifier {
       _following = const {};
       _items = const [];
       _followsNobody = false;
+      _ownPhotos = const {};
       _loadedOnce = false;
       _loadedUid = null;
     }
@@ -186,8 +204,18 @@ class FeedViewModel extends SafeChangeNotifier {
           .where((i) => matchesFoodTags(selected, tags[i.placeId] ?? {}))
           .toList();
 
+      final ownPhotos = await _loadOwnPhotos(uid, {
+        for (final i in items) i.placeId,
+      });
+      if (generation != _generation ||
+          uid != _auth.currentUserId ||
+          isDisposed) {
+        return;
+      }
+
       _following = following;
       _followsNobody = following.isEmpty;
+      _ownPhotos = ownPhotos;
       _items = items;
       _loadedOnce = true;
       _loadedUid = uid;
@@ -203,6 +231,33 @@ class FeedViewModel extends SafeChangeNotifier {
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+  }
+
+  /// Minhas avaliações com foto nos locais do feed (só esses locais). Falha
+  /// aqui não derruba o feed: a capa só fica sem a minha foto.
+  Future<Map<String, Review>> _loadOwnPhotos(
+    String uid,
+    Set<String> placeIds,
+  ) async {
+    final repo = _reviews;
+    if (placeIds.isEmpty || repo is! CandidateReviewsRepository) {
+      return const {};
+    }
+    try {
+      final mine = await (repo as CandidateReviewsRepository)
+          .reviewsForCandidates(placeIds.toList()..sort(), [uid]);
+      final out = <String, Review>{};
+      for (final r in mine) {
+        if (!r.hasPhoto || r.authorId != uid) continue;
+        final current = out[r.placeId];
+        if (current == null || r.createdAt.isAfter(current.createdAt)) {
+          out[r.placeId] = r;
+        }
+      }
+      return out;
+    } on Object {
+      return const {};
     }
   }
 
