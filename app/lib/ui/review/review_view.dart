@@ -1,3 +1,5 @@
+import '../core/place_cover_store.dart';
+import 'package:provider/provider.dart';
 import '../feed/widgets/place_photo.dart';
 import 'dart:math' as math;
 
@@ -43,7 +45,10 @@ class _ReviewViewState extends State<ReviewView> {
 
   Future<void> _submit(BuildContext context) async {
     final ok = await viewModel.submit();
-    if (ok && context.mounted) context.pop(true);
+    if (!ok || !context.mounted) return;
+    // A foto nova pode virar a capa do local nas listas.
+    context.read<PlaceCoverStore?>()?.clear();
+    context.pop(true);
   }
 
   Future<void> _registerVisit(BuildContext context) async {

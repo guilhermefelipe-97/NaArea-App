@@ -1,5 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../../data/repositories/auth_repository.dart';
+import '../../core/place_cover_store.dart';
 
 import '../../../domain/models/place.dart';
 import '../../../domain/models/review.dart';
@@ -22,7 +26,13 @@ class PlacePhoto extends StatelessWidget {
     this.friendPhoto,
     this.creditPadding = const EdgeInsets.all(8),
     this.friendPhotoIsOwn = false,
+    this.useReviewCover = true,
   });
+
+  /// Sem [friendPhoto], usa a foto de avaliação mais recente (sua ou de quem
+  /// você segue) do [PlaceCoverStore], como a ficha do local. Desligado na
+  /// galeria, que já lista essas fotos uma a uma.
+  final bool useReviewCover;
 
   final Place place;
   final double iconSize;
@@ -52,7 +62,17 @@ class PlacePhoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = place.photoUrl;
-    final friend = friendPhoto?.hasPhoto == true ? friendPhoto : null;
+    final store = useReviewCover && friendPhoto == null
+        ? context.watch<PlaceCoverStore?>()
+        : null;
+    final cover = store?.coverFor(place.id);
+    final friend = friendPhoto?.hasPhoto == true
+        ? friendPhoto
+        : (cover?.hasPhoto == true ? cover : null);
+    final isOwn = friendPhoto != null
+        ? friendPhotoIsOwn
+        : cover != null &&
+              cover.authorId == context.read<AuthRepository?>()?.currentUserId;
     final fallback = PlacePhotoFallback(
       category: place.category,
       iconSize: iconSize,
@@ -100,7 +120,7 @@ class PlacePhoto extends StatelessWidget {
               ReviewPhoto(
                 review: friend,
                 placeName: place.name,
-                isOwn: friendPhotoIsOwn,
+                isOwn: isOwn,
                 creditPadding: creditPadding,
               ),
           ],

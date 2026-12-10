@@ -67,6 +67,7 @@ import 'data/firebase/firestore_dietary_repository.dart';
 import 'ui/dietary/dietary_store.dart';
 import 'ui/core/app_clock.dart';
 import 'ui/core/follow_events.dart';
+import 'ui/core/place_cover_store.dart';
 import 'ui/core/theme.dart';
 import 'ui/lists/lists_store.dart';
 import 'ui/saved/saved_places_store.dart';
@@ -217,6 +218,14 @@ Future<void> main() async {
         ),
 
         ChangeNotifierProvider<FollowEvents>(create: (_) => FollowEvents()),
+        ChangeNotifierProvider<PlaceCoverStore>(
+          create: (context) => PlaceCoverStore(
+            auth: authRepository,
+            users: userRepository,
+            reviews: context.read(),
+            followEvents: context.read<FollowEvents>(),
+          ),
+        ),
         Provider<SavedRepository>(create: (_) => FirestoreSavedRepository(db)),
 
         ChangeNotifierProvider<SavedPlacesStore>(

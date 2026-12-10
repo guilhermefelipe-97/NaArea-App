@@ -175,7 +175,8 @@ class _GalleryState extends State<_Gallery> {
           friendPhoto: r,
           friendPhotoIsOwn: r.authorId == widget.uid,
         ),
-      if (place.photoUrl?.isNotEmpty == true) PlacePhoto(place: place),
+      if (place.photoUrl?.isNotEmpty == true)
+        PlacePhoto(place: place, useReviewCover: false),
     ];
     final hasMore = cursor != null;
     final available = entries.length;
@@ -184,7 +185,7 @@ class _GalleryState extends State<_Gallery> {
       fit: StackFit.expand,
       children: [
         if (entries.isEmpty && !hasMore)
-          PlacePhoto(place: place, iconSize: 64)
+          PlacePhoto(place: place, iconSize: 64, useReviewCover: false)
         else
           PageView.builder(
             key: const Key('place-gallery-pages'),
